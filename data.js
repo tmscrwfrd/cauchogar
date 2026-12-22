@@ -15,18 +15,18 @@
   /* ---- Valores base (Año 7 estabilizado / proyecto 10 años) ---- */
   var BASE = {
     precio:    59857,            // $/m² PPP
-    cvu:       34374,            // $/m² costo variable unitario
+    cvu:       25483,            // $/m² costo variable unitario
     mp:        4874,             // $/m² gránulo SBR (anexo 5: $718M año 7 / m² año 7)
     volMensual:12276,            // m²/mes
     volAnual:  147310,           // m²/año
-    cfMensual: 175314220,        // $/mes costos fijos
-    cfAnual:   2103770637,       // $/año
-    cmu:       25483,            // $/m² contribución marginal unitaria
+    cfMensual: 175291328,        // $/mes costos fijos
+    cfAnual:   2103495936,       // $/año
+    cmu:       34374,            // $/m² contribución marginal unitaria
     van:       5857,             // M$  VAN base del proyecto
     tir:       60.2,             // %   TIR base del proyecto
     tasaInv:   10.88,            // %   tasa de descuento
     corte:     10.88,            // %   tasa de corte
-    dol:       2.3               // x   apalancamiento operativo
+    dol:       1.7               // x   apalancamiento operativo
   };
   BASE.resultadoOp = (BASE.cmu * BASE.volAnual - BASE.cfAnual) / 1e6; // M$/año
 
@@ -110,23 +110,6 @@
     return out;
   }
 
-  /* Banda donde el VAN cruza de positivo a negativo (o nota) */
-  function breakeven(key) {
-    var s = seriesDriver(key);
-    for (var i = 1; i < s.length; i++) {
-      var a = s[i - 1].van, b = s[i].van;
-      if (a === null || b === null) continue;
-      if ((a >= 0 && b < 0) || (a < 0 && b >= 0)) {
-        var lo = Math.min(s[i - 1].deltaPct, s[i].deltaPct);
-        var hi = Math.max(s[i - 1].deltaPct, s[i].deltaPct);
-        return "Entre " + lo + "% y " + hi + "%";
-      }
-    }
-    return s[0].van >= 0 && s[s.length - 1].van >= 0
-      ? "VAN positivo en todo el rango"
-      : "VAN negativo en todo el rango";
-  }
-
   /* ============================================================
      Escenario COMBINADO (todos los drivers a la vez)
      Superposición de primer orden: combinado = base + Σ (driver_i − base).
@@ -187,21 +170,30 @@
     return arr;
   }
 
-  /* Punto de quiebre (VAN < 0) del driver activo dentro del escenario combinado */
+  /* Punto de quiebre: variación del driver activo que deja el VAN en cero,
+     dentro del escenario combinado. Si cae fuera de ±25% se proyecta con la
+     pendiente del último tramo (los anexos de la sheet son lineales). */
   function breakevenCombined(activeKey, deltas) {
     var s = seriesCombined(activeKey, deltas);
-    for (var i = 1; i < s.length; i++) {
-      var a = s[i - 1].van, b = s[i].van;
-      if (a === null || b === null) continue;
-      if ((a >= 0 && b < 0) || (a < 0 && b >= 0)) {
-        var lo = Math.min(s[i - 1].deltaPct, s[i].deltaPct);
-        var hi = Math.max(s[i - 1].deltaPct, s[i].deltaPct);
-        return "Entre " + lo + "% y " + hi + "%";
-      }
+    var label = driverByKey(activeKey).label;
+    function cross(a, b) {
+      return a.deltaPct - a.van * (b.deltaPct - a.deltaPct) / (b.van - a.van);
     }
-    return s[0].van >= 0 && s[s.length - 1].van >= 0
-      ? "VAN positivo en todo el rango"
-      : "VAN negativo en todo el rango";
+    function fmt(pct) {
+      var txt = Math.abs(pct).toFixed(Math.abs(pct) < 25 ? 1 : 0).replace(".", ",");
+      return label + " " + (pct < 0 ? "-" : "+") + txt + "%";
+    }
+    for (var i = 1; i < s.length; i++) {
+      if ((s[i - 1].van >= 0) !== (s[i].van >= 0)) return fmt(cross(s[i - 1], s[i]));
+    }
+    var last = s.length - 1;
+    var adverseUp = s[last].van < s[0].van;
+    var pct = adverseUp ? cross(s[last - 1], s[last]) : cross(s[0], s[1]);
+    var positive = s[0].van >= 0;
+    if (pct < -100 || (positive !== (adverseUp ? pct > 25 : pct < -25))) {
+      return positive ? "VAN positivo en todo el rango" : "VAN negativo en todo el rango";
+    }
+    return fmt(pct);
   }
 
   /* Lista liviana de drivers para construir las tabs */
@@ -374,7 +366,6 @@
     drivers: DRIVER_LIST,
     computeDriver: computeDriver,
     seriesDriver: seriesDriver,
-    breakeven: breakeven,
     computeCombined: computeCombined,
     seriesCombined: seriesCombined,
     breakevenCombined: breakevenCombined,
