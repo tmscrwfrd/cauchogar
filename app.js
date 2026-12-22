@@ -29,7 +29,7 @@
     return "$" + Math.round(n).toLocaleString("es-AR");
   }
   function fmtM(n) {
-    return "$" + n.toLocaleString("es-AR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "M";
+    return (n < 0 ? "-$" : "$") + Math.abs(n).toLocaleString("es-AR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "M";
   }
 
   /* ============================================================
@@ -229,7 +229,7 @@
       if (!m || reduceMotion) return;
       var prefix = m[1], suffix = m[3];
       var target = parseFloat(m[2].replace(/\./g, "").replace(",", "."));
-      var decimals = (m[2].split(/[.,]/)[1] || "").length;
+      var decimals = (m[2].split(",")[1] || "").length;   // el punto es separador de miles
       var dur = 1100, start = null;
       var step = function (ts) {
         if (start === null) start = ts;
@@ -353,17 +353,20 @@
       out.cmu.textContent       = fmtMoney(comb.cmu);
       out.resultado.textContent = fmtM(comb.resultadoOp);
       out.van.textContent       = fmtM(comb.van);
-      out.tir.textContent       = comb.tir.toFixed(1) + "%";
+      out.tir.textContent       = comb.tir === null ? "n/a" : comb.tir.toFixed(1).replace(".", ",") + "%";
       if (out.breakeven) out.breakeven.textContent = M.breakevenCombined(activeKey, deltas);
       if (out.tasaCorte) {
-        var ok = comb.tir >= M.BASE.corte;
-        out.tasaCorte.textContent = "15% (TIR " + Math.round(comb.tir) + "%" + (ok ? " > " : " < ") + "15%)";
+        var ok = comb.tir !== null && comb.tir >= M.BASE.corte;
+        var corte = M.BASE.corte.toFixed(1).replace(".", ",") + "%";
+        out.tasaCorte.textContent = comb.tir === null
+          ? corte + " (TIR n/a)"
+          : corte + " (TIR " + Math.round(comb.tir) + "%" + (ok ? " > " : " < ") + corte + ")";
         toggleNeg(out.tasaCorte, !ok);
       }
 
       toggleNeg(out.resultado, comb.resultadoOp < 0);
       toggleNeg(out.van, comb.van < 0);
-      toggleNeg(out.tir, comb.tir < M.BASE.corte);
+      toggleNeg(out.tir, comb.tir === null || comb.tir < M.BASE.corte);
       toggleNeg(out.cmu, comb.cmu < 0);
 
       var serie = M.seriesCombined(activeKey, deltas);
@@ -513,7 +516,7 @@
   /* ============================================================
      Simulación de escenarios — FF acumulado (39 trayectorias)
      Un solo gráfico "tipo Monte Carlo": cada línea es un escenario
-     de la sheet DRIVERS(1); la base común se dibuja una sola vez.
+     de la sheet DRIVERS (1) v2; la base común se dibuja una sola vez.
      ============================================================ */
   function initScenarios() {
     var canvas = document.getElementById("mcChart");
@@ -584,8 +587,8 @@
     var noteEl = document.getElementById("mcNote");
     var MODE_LABEL = { proyecto: "Proyecto", inversor: "Inversor" };
     var NOTES = {
-      proyecto: "Flujo de fondos del proyecto completo (base: VAN $6.940M · TIR 65,2%). Pasá el mouse (o tocá) una línea para leerla año por año: VAN acumulado y TIR de cerrar en ese año, con el detalle completo en la tabla de abajo. La TIR aparece recién cuando el flujo recupera la inversión. Los escenarios de materia prima corren sobre la base de flujo del inversor, por eso forman la banda inferior.",
-      inversor: "Flujo que efectivamente recibe el inversor: 100% de los años 1-3, 60% del año 4 y 34% de los años 5-10 (base: VAN $2.242M · TIR 42,2%). Pasá el mouse (o tocá) una línea para leerla año por año: VAN acumulado y TIR de cerrar en ese año, con el detalle completo en la tabla de abajo. La TIR aparece recién cuando el flujo recupera la inversión."
+      proyecto: "Flujo de fondos del proyecto completo (base: VAN $5.857M · TIR 60,2%). Pasá el mouse (o tocá) una línea para leerla año por año: VAN acumulado y TIR de cerrar en ese año, con el detalle completo en la tabla de abajo. La TIR aparece recién cuando el flujo recupera la inversión.",
+      inversor: "Flujo que efectivamente recibe el inversor: 100% de los años 0-3 y 45% de los años 4-10 (base: VAN $2.467M · TIR 41,9%). Pasá el mouse (o tocá) una línea para leerla año por año: VAN acumulado y TIR de cerrar en ese año, con el detalle completo en la tabla de abajo. La TIR aparece recién cuando el flujo recupera la inversión."
     };
     function setMode(m) {
       if (m === mode || !datasets[m]) return;
