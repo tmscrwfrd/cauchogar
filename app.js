@@ -29,7 +29,7 @@
     return "$" + Math.round(n).toLocaleString("es-AR");
   }
   function fmtM(n) {
-    return "$" + n.toLocaleString("es-AR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "M";
+    return (n < 0 ? "-$" : "$") + Math.abs(n).toLocaleString("es-AR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "M";
   }
 
   /* ============================================================
