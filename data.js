@@ -3,57 +3,54 @@
    Expone window.CAUCHO: modelo de sensibilidad multi-driver
    (dashboard) + catálogo de casos de uso (scroll infinito).
 
-   Fuente: tab "DRIVERS (1)" de la sheet PdN CAUCHOGAR.
-   VAN/TIR por driver = puntos reales del flujo de fondos a 10
-   años (interpolados linealmente entre anclas -25/-15/-5/0/+5/
-   +15/+25). CMU y Resultado operativo se derivan analíticamente
-   y reproducen la tabla tornado de la sheet.
+   Fuente: tabs "DRIVERS (1) v2", "PROPUESTA AL INVERSOR v2" y
+   "OUTPUT v2" de la sheet PdN CAUCHOGAR (leídas el 22/12/2026).
+   VAN/TIR por driver = puntos reales del flujo del PROYECTO a 10
+   años (interpolados linealmente entre los escenarios de la sheet).
+   CMU y Resultado operativo se derivan analíticamente.
    ========================================================= */
 (function () {
   "use strict";
 
   /* ---- Valores base (Año 7 estabilizado / proyecto 10 años) ---- */
   var BASE = {
-    precio:    58734,            // $/m² PPP
-    cvu:       38330,            // $/m² costo variable unitario
-    mp:        15206,            // $/m² costo materia prima (gránulo SBR, parte del CVU)
-    volMensual:12932,            // m²/mes
-    volAnual:  155184,           // m²/año
-    cfMensual: 157287535,        // $/mes costos fijos
-    cfAnual:   1887450420,       // $/año
-    cmu:       20404,            // $/m² contribución marginal unitaria
-    van:       2242,             // M$  VAN base (descontado al 10,2%)
-    tir:       42.2,             // %   TIR base
-    tasaInv:   10.2,             // %   tasa exigida por el inversor
-    corte:     15,               // %   tasa de corte del proyecto
-    dol:       2.5               // x   apalancamiento operativo
+    precio:    59857,            // $/m² PPP
+    cvu:       34374,            // $/m² costo variable unitario
+    mp:        4874,             // $/m² gránulo SBR (anexo 5: $718M año 7 / m² año 7)
+    volMensual:12276,            // m²/mes
+    volAnual:  147310,           // m²/año
+    cfMensual: 175314220,        // $/mes costos fijos
+    cfAnual:   2103770637,       // $/año
+    cmu:       25483,            // $/m² contribución marginal unitaria
+    van:       5857,             // M$  VAN base del proyecto
+    tir:       60.2,             // %   TIR base del proyecto
+    tasaInv:   10.88,            // %   tasa de descuento
+    corte:     10.88,            // %   tasa de corte
+    dol:       2.3               // x   apalancamiento operativo
   };
   BASE.resultadoOp = (BASE.cmu * BASE.volAnual - BASE.cfAnual) / 1e6; // M$/año
 
-  /* Anclas de % comunes a todos los anexos */
-  var PCTS = [-25, -15, -5, 0, 5, 15, 25];
-
-  /* Interpolación lineal sobre las anclas */
-  function lerp(pts, pct) {
-    if (pct <= PCTS[0]) return pts[0];
-    if (pct >= PCTS[PCTS.length - 1]) return pts[pts.length - 1];
-    for (var i = 0; i < PCTS.length - 1; i++) {
-      if (pct >= PCTS[i] && pct <= PCTS[i + 1]) {
-        var a = pts[i], b = pts[i + 1];
-        var t = (pct - PCTS[i]) / (PCTS[i + 1] - PCTS[i]);
-        return a + (b - a) * t;
+  /* Interpolación lineal entre las anclas pcts -> pts. Devuelve null si la
+     sheet no tiene TIR (n/a) en alguno de los extremos del tramo. */
+  function lerp(pcts, pts, pct) {
+    if (pct <= pcts[0]) return pts[0];
+    for (var i = 1; i < pcts.length; i++) {
+      if (pct === pcts[i]) return pts[i];
+      if (pct < pcts[i]) {
+        var a = pts[i - 1], b = pts[i];
+        if (pct === pcts[i - 1]) return a;
+        if (a === null || b === null) return null;
+        return a + (b - a) * (pct - pcts[i - 1]) / (pcts[i] - pcts[i - 1]);
       }
     }
-    return pts[3];
+    return pts[pts.length - 1];
   }
 
-  /* ---- Drivers (VAN en M$, TIR en %, alineados a PCTS) ---- */
+  /* ---- Drivers (VAN/TIR se completan desde SCENARIOS) ---- */
   var DRIVERS = [
     {
       key: "precio", label: "Precio", sliderLabel: "Variación de Precio",
       unidad: "$/m²", crit: 1,
-      van: [-7086, -3355, 377, 2242, 4108, 7839, 11571],
-      tir: [null, null, 17.3, 42.2, 60.8, 91.9, 119.8],
       value: function (d) { return BASE.precio * (1 + d); },
       cmu:   function (d) { return BASE.precio * (1 + d) - BASE.cvu; },
       ro:    function (d) { return ((BASE.precio * (1 + d) - BASE.cvu) * BASE.volAnual - BASE.cfAnual) / 1e6; }
@@ -61,8 +58,6 @@
     {
       key: "volumen", label: "Volumen", sliderLabel: "Variación de Volumen",
       unidad: "m²/mes", crit: 2,
-      van: [-3520, -1215, 1090, 2242, 3395, 5700, 8005],
-      tir: [null, null, 28.6, 42.2, 53.4, 72.4, 88.9],
       value: function (d) { return BASE.volMensual * (1 + d); },
       cmu:   function ()  { return BASE.cmu; },
       ro:    function (d) { return (BASE.cmu * BASE.volAnual * (1 + d) - BASE.cfAnual) / 1e6; }
@@ -70,8 +65,6 @@
     {
       key: "cvu", label: "Costo variable", sliderLabel: "Variación de Costo Variable (CVU)",
       unidad: "$/m²", crit: 3, adverseUp: true,
-      van: [6368, 4718, 3068, 2242, 1417, -233, -1883],
-      tir: [85.4, 69.1, 51.7, 42.2, 31.8, 5.8, -55.5],
       value: function (d) { return BASE.cvu * (1 + d); },
       cmu:   function (d) { return BASE.precio - BASE.cvu * (1 + d); },
       ro:    function (d) { return ((BASE.precio - BASE.cvu * (1 + d)) * BASE.volAnual - BASE.cfAnual) / 1e6; }
@@ -79,8 +72,6 @@
     {
       key: "cf", label: "Costos fijos", sliderLabel: "Variación de Costos Fijos",
       unidad: "$/mes", crit: 4, adverseUp: true,
-      van: [4544, 3623, 2703, 2242, 1782, 862, -59],
-      tir: [75.6, 61.9, 48.6, 42.2, 35.8, 22.9, 9.3],
       value: function (d) { return BASE.cfMensual * (1 + d); },
       cmu:   function ()  { return BASE.cmu; },
       ro:    function (d) { return (BASE.cmu * BASE.volAnual - BASE.cfAnual * (1 + d)) / 1e6; }
@@ -88,28 +79,11 @@
     {
       key: "mp", label: "Materia prima", sliderLabel: "Variación de Materia Prima (SBR)",
       unidad: "$/m²", crit: 5, adverseUp: true,
-      van: [2737, 2539, 2341, 2242, 2144, 1946, 1748],
-      tir: [47.9, 45.7, 43.4, 42.2, 41.0, 38.6, 36.1],
       value: function (d) { return BASE.mp * (1 + d); },
       cmu:   function (d) { return BASE.cmu - BASE.mp * d; },
       ro:    function (d) { return ((BASE.cmu - BASE.mp * d) * BASE.volAnual - BASE.cfAnual) / 1e6; }
     }
   ];
-
-  /* La sheet no modela la TIR en los extremos adversos de precio y volumen
-     (null en las anclas). Para que el dashboard muestre siempre un número,
-     esas anclas se extrapolan linealmente desde los dos puntos conocidos
-     más cercanos: son estimaciones, no valores de la sheet. */
-  DRIVERS.forEach(function (dr) {
-    var t = dr.tir;
-    var i = 0;
-    while (i < t.length && t[i] === null) i++;
-    if (i === 0 || i >= t.length - 1) return;
-    var slope = (t[i + 1] - t[i]) / (PCTS[i + 1] - PCTS[i]);
-    for (var k = i - 1; k >= 0; k--) {
-      t[k] = Math.round((t[i] + slope * (PCTS[k] - PCTS[i])) * 10) / 10;
-    }
-  });
 
   function driverByKey(key) {
     for (var i = 0; i < DRIVERS.length; i++) if (DRIVERS[i].key === key) return DRIVERS[i];
@@ -124,8 +98,8 @@
       value: dr.value(d),
       cmu: dr.cmu(d),
       resultadoOp: dr.ro(d),     // M$
-      van: lerp(dr.van, pct),    // M$
-      tir: lerp(dr.tir, pct)     // %
+      van: lerp(dr.pcts, dr.van, pct),    // M$
+      tir: lerp(dr.pcts, dr.tir, pct)     // %
     };
   }
 
@@ -178,7 +152,7 @@
       out.cmu         += r.cmu - METRIC_BASE.cmu;
       out.resultadoOp += r.resultadoOp - METRIC_BASE.resultadoOp;
       out.van         += r.van - METRIC_BASE.van;
-      out.tir         += r.tir - METRIC_BASE.tir;
+      out.tir          = (out.tir === null || r.tir === null) ? null : out.tir + r.tir - METRIC_BASE.tir;
     }
     return out;
   }
@@ -197,7 +171,7 @@
       off.cmu += r.cmu - METRIC_BASE.cmu;
       off.resultadoOp += r.resultadoOp - METRIC_BASE.resultadoOp;
       off.van += r.van - METRIC_BASE.van;
-      off.tir += r.tir - METRIC_BASE.tir;
+      off.tir = (off.tir === null || r.tir === null) ? null : off.tir + r.tir - METRIC_BASE.tir;
     }
     var arr = [];
     for (var v = -25; v <= 25; v++) {
@@ -207,7 +181,7 @@
         cmu: c.cmu + off.cmu,
         resultadoOp: c.resultadoOp + off.resultadoOp,
         van: c.van + off.van,
-        tir: c.tir + off.tir
+        tir: (c.tir === null || off.tir === null) ? null : c.tir + off.tir
       });
     }
     return arr;
@@ -229,16 +203,6 @@
       ? "VAN positivo en todo el rango"
       : "VAN negativo en todo el rango";
   }
-
-  /* Tornado: amplitud de VAN (favorable vs adverso) por driver */
-  var TORNADO = DRIVERS.map(function (dr) {
-    var hi = Math.max.apply(null, dr.van);
-    var lo = Math.min.apply(null, dr.van);
-    return {
-      key: dr.key, label: dr.label, rank: dr.crit,
-      vanFav: hi, vanAdv: lo, vanBase: BASE.van, amplitud: hi - lo
-    };
-  }).sort(function (a, b) { return a.rank - b.rank; });
 
   /* Lista liviana de drivers para construir las tabs */
   var DRIVER_LIST = DRIVERS.map(function (dr) {
@@ -263,70 +227,85 @@
     { titulo: "Retail construcción", tag: "B2B · Distribución", desc: "Línea premium para corralones y retailers de materiales.",                                  metrica: "Margen alto" }
   ];
 
-  /* ---- Escenarios completos por driver (sheet DRIVERS(1), anexos 1-5) ----
-     ff = flujo de fondos del PROYECTO por año 0..10 en M$; van en M$; tir en %.
-     Nota: el anexo de materia prima está modelado sobre la base de flujo del
-     INVERSOR (tal cual la sheet), por eso sus trayectorias corren por debajo. */
+  /* ---- Escenarios completos por driver (sheet DRIVERS (1) v2, anexos 1-5) ----
+     ff = flujo de fondos del PROYECTO por año 0..10 en M$; van en M$; tir en %
+     (null = n/a en la sheet). Los cinco anexos comparten la misma base. */
   var SCENARIOS = [
     { key: "precio", label: "Precio", rows: [
-      { d: -25, ff: [-323, -692, -608, -518, -482, -359, -244, -131, -34, 112, 446], van: -2388, tir: -24.8 },
-      { d: -20, ff: [-323, -657, -472, -320, -191, 6, 183, 326, 478, 650, 1042], van: -522, tir: 4.5 },
-      { d: -15, ff: [-323, -622, -337, -121, 100, 371, 610, 783, 989, 1187, 1637], van: 1343, tir: 23 },
-      { d: -10, ff: [-323, -587, -201, 78, 391, 736, 1036, 1240, 1501, 1725, 2233], van: 3209, tir: 38.2 },
-      { d: -5, ff: [-323, -553, -66, 276, 682, 1101, 1463, 1697, 2013, 2262, 2828], van: 5075, tir: 52.1 },
-      { d: 0, ff: [-323, -518, 70, 475, 972, 1466, 1890, 2154, 2524, 2799, 3424], van: 6940, tir: 65.2 },
-      { d: 5, ff: [-323, -483, 206, 674, 1263, 1831, 2316, 2611, 3036, 3337, 4019], van: 8806, tir: 77.9 },
-      { d: 10, ff: [-323, -448, 341, 872, 1554, 2196, 2743, 3068, 3548, 3874, 4615], van: 10672, tir: 90.3 },
-      { d: 15, ff: [-323, -413, 477, 1071, 1845, 2561, 3170, 3525, 4059, 4411, 5210], van: 12537, tir: 102.6 },
-      { d: 20, ff: [-323, -378, 612, 1270, 2136, 2925, 3596, 3982, 4571, 4949, 5806], van: 14403, tir: 114.7 },
-      { d: 25, ff: [-323, -343, 748, 1468, 2427, 3290, 4023, 4440, 5083, 5486, 6401], van: 16269, tir: 126.7 }
+      { d: -25, ff: [-354, -1106, -715, -541, -538, -541, -471, -515, -475, -363, -385], van: -4001, tir: null },
+      { d: -20, ff: [-354, -1086, -490, -263, -174, -124, 0, -42, 16, 145, 116], van: -2029, tir: -26.3 },
+      { d: -15, ff: [-354, -1066, -266, 15, 191, 293, 472, 431, 507, 653, 616], van: -58, tir: 10.2 },
+      { d: -10, ff: [-354, -1046, -41, 293, 556, 710, 944, 903, 998, 1161, 1116], van: 1914, tir: 29.8 },
+      { d: -5, ff: [-354, -1027, 184, 572, 921, 1127, 1415, 1376, 1489, 1668, 1617], van: 3886, tir: 45.8 },
+      { d: 0, ff: [-354, -1007, 408, 850, 1285, 1544, 1887, 1849, 1980, 2176, 2117], van: 5857, tir: 60.2 },
+      { d: 5, ff: [-354, -987, 633, 1128, 1650, 1961, 2359, 2321, 2471, 2684, 2618], van: 7829, tir: 73.8 },
+      { d: 10, ff: [-354, -967, 857, 1406, 2015, 2378, 2830, 2794, 2962, 3192, 3118], van: 9800, tir: 86.7 },
+      { d: 15, ff: [-354, -948, 1082, 1684, 2379, 2795, 3302, 3267, 3453, 3699, 3618], van: 11772, tir: 99.2 },
+      { d: 20, ff: [-354, -928, 1307, 1963, 2744, 3212, 3774, 3739, 3944, 4207, 4119], van: 13743, tir: 111.4 },
+      { d: 25, ff: [-354, -908, 1531, 2241, 3109, 3629, 4245, 4212, 4435, 4715, 4619], van: 15715, tir: 123.2 }
     ] },
     { key: "cvu", label: "Costo variable", rows: [
-      { d: -25, ff: [-323, -403, 425, 995, 1681, 2321, 2854, 3167, 3515, 3846, 4477], van: 11070, tir: 97.7 },
-      { d: -15, ff: [-323, -449, 283, 787, 1398, 1979, 2468, 2762, 3119, 3428, 4056], van: 9418, tir: 84.6 },
-      { d: -5, ff: [-323, -495, 141, 579, 1114, 1637, 2082, 2357, 2723, 3009, 3634], van: 7766, tir: 71.6 },
-      { d: 0, ff: [-323, -518, 70, 475, 972, 1466, 1890, 2154, 2524, 2799, 3424], van: 6940, tir: 65.2 },
-      { d: 5, ff: [-323, -541, -1, 371, 831, 1295, 1697, 1952, 2326, 2590, 3213], van: 6115, tir: 58.8 },
-      { d: 15, ff: [-323, -586, -143, 163, 547, 953, 1311, 1546, 1930, 2171, 2792], van: 4463, tir: 45.9 },
-      { d: 25, ff: [-323, -632, -285, -45, 264, 610, 926, 1141, 1533, 1752, 2371], van: 2811, tir: 33.1 }
+      { d: -25, ff: [-354, -896, 965, 1501, 2105, 2466, 2913, 2882, 3063, 3271, 3197], van: 10325, tir: 93.6 },
+      { d: -15, ff: [-354, -940, 742, 1240, 1777, 2097, 2502, 2469, 2630, 2833, 2765], van: 8538, tir: 80.3 },
+      { d: -5, ff: [-354, -985, 520, 980, 1449, 1728, 2092, 2055, 2196, 2395, 2333], van: 6751, tir: 67.0 },
+      { d: 0, ff: [-354, -1007, 408, 850, 1285, 1544, 1887, 1849, 1980, 2176, 2117], van: 5857, tir: 60.2 },
+      { d: 5, ff: [-354, -1029, 297, 720, 1121, 1359, 1682, 1642, 1763, 1957, 1901], van: 4964, tir: 53.4 },
+      { d: 15, ff: [-354, -1074, 74, 459, 793, 990, 1272, 1229, 1330, 1519, 1469], van: 3176, tir: 39.3 },
+      { d: 25, ff: [-354, -1118, -149, 199, 465, 622, 861, 816, 897, 1081, 1037], van: 1389, tir: 24.3 }
     ] },
     { key: "volumen", label: "Volumen", rows: [
-      { d: -25, ff: [-323, -585, -308, -83, 109, 353, 563, 720, 874, 1073, 1403], van: 1178, tir: 22.4 },
-      { d: -15, ff: [-323, -558, -157, 140, 455, 798, 1094, 1294, 1534, 1763, 2211], van: 3483, tir: 41.5 },
-      { d: -5, ff: [-323, -531, -6, 363, 800, 1243, 1624, 1867, 2194, 2454, 3020], van: 5788, tir: 57.7 },
-      { d: 0, ff: [-323, -518, 70, 475, 972, 1466, 1890, 2154, 2524, 2799, 3424], van: 6940, tir: 65.2 },
-      { d: 5, ff: [-323, -504, 146, 586, 1145, 1688, 2155, 2441, 2854, 3145, 3828], van: 8093, tir: 72.4 },
-      { d: 15, ff: [-323, -477, 297, 810, 1490, 2134, 2686, 3015, 3514, 3835, 4636], van: 10398, tir: 86.4 },
-      { d: 25, ff: [-323, -450, 448, 1033, 1835, 2579, 3216, 3589, 4174, 4526, 5444], van: 12703, tir: 99.7 }
+      { d: -25, ff: [-354, -997, -177, 79, 242, 330, 494, 455, 546, 670, 637], van: 235, tir: 13.7 },
+      { d: -15, ff: [-354, -1001, 57, 387, 659, 815, 1051, 1013, 1120, 1272, 1229], van: 2484, tir: 35.5 },
+      { d: -5, ff: [-354, -1005, 291, 696, 1077, 1301, 1608, 1570, 1693, 1875, 1821], van: 4733, tir: 52.6 },
+      { d: 0, ff: [-354, -1007, 408, 850, 1285, 1544, 1887, 1849, 1980, 2176, 2117], van: 5857, tir: 60.2 },
+      { d: 5, ff: [-354, -1009, 525, 1004, 1494, 1787, 2166, 2127, 2267, 2477, 2413], van: 6982, tir: 67.5 },
+      { d: 15, ff: [-354, -1013, 759, 1312, 1911, 2272, 2723, 2685, 2840, 3080, 3005], van: 9231, tir: 81.1 },
+      { d: 25, ff: [-354, -1017, 994, 1621, 2329, 2758, 3280, 3242, 3414, 3682, 3597], van: 11480, tir: 93.7 }
     ] },
     { key: "cf", label: "Costos fijos", rows: [
-      { d: -25, ff: [-323, -332, 354, 791, 1349, 1906, 2363, 2626, 3036, 3297, 3933], van: 9242, tir: 91 },
-      { d: -15, ff: [-323, -406, 241, 664, 1198, 1730, 2174, 2437, 2831, 3098, 3729], van: 8321, tir: 80 },
-      { d: -5, ff: [-323, -480, 127, 538, 1048, 1554, 1984, 2249, 2627, 2899, 3526], van: 7401, tir: 69.9 },
-      { d: 0, ff: [-323, -518, 70, 475, 972, 1466, 1890, 2154, 2524, 2799, 3424], van: 6940, tir: 65.2 },
-      { d: 5, ff: [-323, -555, 13, 412, 897, 1378, 1795, 2060, 2422, 2700, 3322], van: 6480, tir: 60.6 },
-      { d: 15, ff: [-323, -629, -100, 285, 747, 1202, 1605, 1871, 2217, 2501, 3118], van: 5560, tir: 52.1 },
-      { d: 25, ff: [-323, -704, -214, 159, 596, 1026, 1416, 1683, 2012, 2302, 2915], van: 4639, tir: 44.1 }
+      { d: -25, ff: [-354, -774, 794, 1254, 1723, 2044, 2412, 2375, 2510, 2708, 2650], van: 8436, tir: 86.9 },
+      { d: -15, ff: [-354, -867, 640, 1092, 1548, 1844, 2202, 2164, 2298, 2495, 2437], van: 7404, tir: 75.7 },
+      { d: -5, ff: [-354, -960, 485, 931, 1373, 1644, 1992, 1954, 2086, 2282, 2224], van: 6373, tir: 65.2 },
+      { d: 0, ff: [-354, -1007, 408, 850, 1285, 1544, 1887, 1849, 1980, 2176, 2117], van: 5857, tir: 60.2 },
+      { d: 5, ff: [-354, -1054, 331, 769, 1198, 1444, 1782, 1743, 1874, 2070, 2011], van: 5341, tir: 55.4 },
+      { d: 15, ff: [-354, -1147, 177, 607, 1022, 1243, 1572, 1533, 1661, 1857, 1798], van: 4310, tir: 46.1 },
+      { d: 25, ff: [-354, -1240, 22, 445, 847, 1043, 1362, 1323, 1449, 1644, 1585], van: 3278, tir: 37.3 }
     ] },
     { key: "mp", label: "Materia prima", rows: [
-      { d: -25, ff: [-319, -497, 120, 542, 575, 603, 760, 855, 979, 1079, 1293], van: 2737, tir: 47.9 },
-      { d: -15, ff: [-319, -503, 103, 517, 541, 562, 714, 807, 932, 1029, 1242], van: 2539, tir: 45.7 },
-      { d: -5, ff: [-319, -508, 86, 492, 507, 521, 667, 758, 884, 978, 1192], van: 2341, tir: 43.4 },
-      { d: 0, ff: [-319, -511, 77, 480, 490, 500, 644, 734, 860, 953, 1166], van: 2242, tir: 42.2 },
-      { d: 5, ff: [-319, -513, 69, 467, 473, 480, 621, 710, 837, 928, 1141], van: 2144, tir: 41 },
-      { d: 15, ff: [-319, -518, 52, 443, 439, 439, 575, 661, 789, 878, 1091], van: 1946, tir: 38.6 },
-      { d: 25, ff: [-319, -524, 35, 418, 405, 398, 529, 613, 742, 828, 1040], van: 1748, tir: 36.1 }
+      { d: -25, ff: [-354, -995, 504, 962, 1427, 1701, 2064, 2028, 2167, 2370, 2311], van: 6626, tir: 65.8 },
+      { d: -15, ff: [-354, -1000, 466, 917, 1370, 1638, 1993, 1956, 2092, 2292, 2234], van: 6318, tir: 63.6 },
+      { d: -5, ff: [-354, -1005, 427, 872, 1314, 1575, 1922, 1885, 2017, 2215, 2156], van: 6011, tir: 61.3 },
+      { d: 0, ff: [-354, -1007, 408, 850, 1285, 1544, 1887, 1849, 1980, 2176, 2117], van: 5857, tir: 60.2 },
+      { d: 5, ff: [-354, -1009, 389, 827, 1257, 1512, 1852, 1813, 1942, 2137, 2078], van: 5703, tir: 59.1 },
+      { d: 15, ff: [-354, -1014, 351, 782, 1200, 1449, 1781, 1741, 1867, 2060, 2001], van: 5396, tir: 56.8 },
+      { d: 25, ff: [-354, -1019, 312, 738, 1144, 1387, 1710, 1669, 1792, 1982, 1923], van: 5088, tir: 54.5 }
     ] }
   ];
 
-  /* ---- Escenarios en base INVERSOR ----
-     El inversor no se lleva la totalidad del flujo del proyecto: participa
-     del 100% en los años 1-3, del 60% en el año 4 y del 34% de los años 5-10.
-     Cada trayectoria = base del inversor (anexo MP, la única de la sheet en
-     esa base: VAN 2.242M / TIR 42,2%) + la variación del escenario respecto
-     de la base proyecto, año a año por la participación. VAN/TIR se
-     recalculan del flujo resultante (VPN al 10,2% / TIR numérica). */
-  var INVESTOR_SHARE = [1, 1, 1, 1, 0.6, 0.34, 0.34, 0.34, 0.34, 0.34, 0.34];
+  /* Cada driver toma sus anclas de % y VAN/TIR de sus escenarios */
+  DRIVERS.forEach(function (dr) {
+    SCENARIOS.forEach(function (g) {
+      if (g.key !== dr.key) return;
+      dr.pcts = g.rows.map(function (r) { return r.d; });
+      dr.van  = g.rows.map(function (r) { return r.van; });
+      dr.tir  = g.rows.map(function (r) { return r.tir; });
+    });
+  });
+
+  /* Tornado: amplitud de VAN (favorable vs adverso) por driver */
+  var TORNADO = DRIVERS.map(function (dr) {
+    var hi = Math.max.apply(null, dr.van);
+    var lo = Math.min.apply(null, dr.van);
+    return {
+      key: dr.key, label: dr.label, rank: dr.crit,
+      vanFav: hi, vanAdv: lo, vanBase: BASE.van, amplitud: hi - lo
+    };
+  }).sort(function (a, b) { return a.rank - b.rank; });
+
+  /* ---- Escenarios en base INVERSOR (PROPUESTA AL INVERSOR v2) ----
+     El inversor recibe el 100% del flujo en los años 0-3 y el 45% en los
+     años 4-10. VAN/TIR se recalculan del flujo resultante. */
+  var INVESTOR_SHARE = [1, 1, 1, 1, 0.45, 0.45, 0.45, 0.45, 0.45, 0.45, 0.45];
 
   function npvOf(ff, ratePct) {
     var r = 1 + ratePct / 100, s = 0;
@@ -349,39 +328,21 @@
     return (lo + hi) / 2;
   }
 
-  function scenarioBaseRow(key) {
-    for (var i = 0; i < SCENARIOS.length; i++) {
-      if (SCENARIOS[i].key !== key) continue;
-      for (var j = 0; j < SCENARIOS[i].rows.length; j++) {
-        if (SCENARIOS[i].rows[j].d === 0) return SCENARIOS[i].rows[j];
-      }
-    }
-    return null;
-  }
-
-  var SCENARIOS_INV = (function () {
-    var projBase = scenarioBaseRow("precio");  // base común de precio/volumen/cvu/cf
-    var invBase  = scenarioBaseRow("mp");      // anexo MP: ya está en base inversor
-    return SCENARIOS.map(function (g) {
-      return { key: g.key, label: g.label, rows: g.rows.map(function (r) {
-        if (g.key === "mp") return r;          // ya es flujo del inversor
-        if (r.d === 0) return { d: 0, ff: invBase.ff.slice(), van: invBase.van, tir: invBase.tir };
-        var ff = r.ff.map(function (v, i) {
-          return invBase.ff[i] + INVESTOR_SHARE[i] * (v - projBase.ff[i]);
-        });
-        var tir = irrOf(ff);
-        return {
-          d: r.d, ff: ff,
-          van: Math.round(npvOf(ff, BASE.tasaInv)),
-          tir: (tir === null) ? null : Math.round(tir * 10) / 10
-        };
-      }) };
-    });
-  })();
+  var SCENARIOS_INV = SCENARIOS.map(function (g) {
+    return { key: g.key, label: g.label, rows: g.rows.map(function (r) {
+      var ff = r.ff.map(function (v, i) { return v * INVESTOR_SHARE[i]; });
+      var tir = irrOf(ff);
+      return {
+        d: r.d, ff: ff,
+        van: Math.round(npvOf(ff, BASE.tasaInv)),
+        tir: (tir === null) ? null : Math.round(tir * 10) / 10
+      };
+    }) };
+  });
 
   /* ---- VAN y TIR año a año de cada trayectoria ----
      Para el año n se corta el flujo en ese año y se recalcula:
-       vanY[n] = VPN del flujo 0..n a la tasa del inversor (10,2%)
+       vanY[n] = VPN del flujo 0..n a la tasa del inversor (10,9%)
        tirY[n] = TIR de ese mismo flujo cortado — "si el proyecto
                  terminara en el año n". Queda null mientras el flujo no
                  cambia de signo (todavía no recuperó la inversión).
@@ -405,8 +366,6 @@
       });
     });
   }
-  /* SCENARIOS_INV comparte por referencia las filas de MP: recalcularlas es
-     idempotente (mismo ff → mismo resultado). */
   addYearly(SCENARIOS);
   addYearly(SCENARIOS_INV);
 
